@@ -1,9 +1,9 @@
 const express = require("express");
-const router = express.Router();
-const SummaryController = require("../controllers/summary.controller");
 const auth = require("../middleware/auth");
+const { asyncHandler } = require("../utils/errors");
+const c = require("../controllers/summary.controller");
 
-// Aylık özet + kategori bazlı özet
-router.get("/monthly", auth, SummaryController.monthly);
+const router = express.Router();
+router.get("/monthly", auth, asyncHandler(c.monthly));
 
 module.exports = router;

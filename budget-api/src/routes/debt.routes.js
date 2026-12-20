@@ -1,25 +1,16 @@
-// src/routes/debt.routes.js
 const express = require("express");
-const router = express.Router();
-
 const auth = require("../middleware/auth");
-const debtController = require("../controllers/debt.controller");
+const { asyncHandler } = require("../utils/errors");
+const c = require("../controllers/debt.controller");
 
-// Spesifik route'lar önce tanımlanmalı (genel route'lardan önce)
-// POST /api/debts/:id/payments
-router.post("/:id/payments", auth, debtController.addDebtPayment);
+const router = express.Router();
+router.use(auth); // tüm borç route'ları oturum ister; sahiplik kontrolü controller'da (userId filtresi)
 
-// POST /api/debts/:id/simulate
-router.post("/:id/simulate", auth, debtController.simulateDebt);
-
-// Genel route'lar
-// GET /api/debts
-router.get("/", auth, debtController.getDebts);
-
-// POST /api/debts
-router.post("/", auth, debtController.createDebt);
-
-// DELETE /api/debts/:id
-router.delete("/:id", auth, debtController.deleteDebt);
+router.get("/", asyncHandler(c.getDebts));
+router.post("/", asyncHandler(c.createDebt));
+router.get("/:id", asyncHandler(c.getDebt));
+router.delete("/:id", asyncHandler(c.deleteDebt));
+router.post("/:id/payments", asyncHandler(c.addDebtPayment));
+router.post("/:id/simulate", asyncHandler(c.simulateDebt));
 
 module.exports = router;

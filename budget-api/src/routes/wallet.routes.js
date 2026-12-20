@@ -1,20 +1,13 @@
-// src/routes/wallet.routes.js
 const express = require("express");
-const router = express.Router();
-
 const auth = require("../middleware/auth");
-const walletController = require("../controllers/wallet.controller");
+const { asyncHandler } = require("../utils/errors");
+const c = require("../controllers/wallet.controller");
 
-// GET /api/wallets
-router.get("/", auth, walletController.getWallets);
-
-// POST /api/wallets
-router.post("/", auth, walletController.createWallet);
-
-// PUT /api/wallets/:id
-router.put("/:id", auth, walletController.updateWallet);
-
-// DELETE /api/wallets/:id
-router.delete("/:id", auth, walletController.deleteWallet);
+const router = express.Router();
+router.use(auth);
+router.get("/", asyncHandler(c.getWallets));
+router.post("/", asyncHandler(c.createWallet));
+router.put("/:id", asyncHandler(c.updateWallet));
+router.delete("/:id", asyncHandler(c.deleteWallet));
 
 module.exports = router;

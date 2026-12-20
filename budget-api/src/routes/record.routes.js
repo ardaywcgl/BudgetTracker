@@ -1,21 +1,14 @@
 const express = require("express");
-const router = express.Router();
-const RecordController = require("../controllers/record.controller");
 const auth = require("../middleware/auth");
+const { asyncHandler } = require("../utils/errors");
+const c = require("../controllers/record.controller");
 
-// Kullanıcının tüm kayıtları (isteğe bağlı filtre ile)
-router.get("/", auth, RecordController.getAll);
-
-// Tek kayıt
-router.get("/:id", auth, RecordController.getOne);
-
-// Yeni kayıt
-router.post("/", auth, RecordController.create);
-
-// Kayıt güncelle
-router.put("/:id", auth, RecordController.update);
-
-// Kayıt sil
-router.delete("/:id", auth, RecordController.remove);
+const router = express.Router();
+router.use(auth);
+router.get("/", asyncHandler(c.getAll));
+router.get("/:id", asyncHandler(c.getOne));
+router.post("/", asyncHandler(c.create));
+router.put("/:id", asyncHandler(c.update));
+router.delete("/:id", asyncHandler(c.remove));
 
 module.exports = router;

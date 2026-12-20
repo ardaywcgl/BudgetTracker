@@ -1,269 +1,180 @@
 // src/controllers/debt.controller.js
 const prisma = require("../prismaClient");
-const { simulateLoan, simulateCreditCard } = require("../services/debt.service");
-const { getUserId } = require("../utils/helpers");
+const { AppError } = require("../utils/errors");
+const { getUserId, round2 } = require("../utils/helpers");
+const serialize = require("../utils/serializers");
+const v = require("../utils/validators");
+const debtService = require("../services/debt.service");
 
-// GET /api/debts  → sadece giriş yapan kullanıcının borçları
+const TYPES = ["loan", "credit_card"];
+const include = { wallet: { select: { id: true, name: true, type: true } } };
+
+async function findOwnedDebt(client, id, userId, extra = {}) {
+  const debt = await client.debt.findFirst({ where: { id, userId }, ...extra });
+  if (!debt) throw new AppError(404, "Borç bulunamadı");
+  return debt;
+}
+
+async function assertWallet(client, userId, walletId) {
+  const w = await client.wallet.findFirst({ where: { id: walletId, userId } });
+  if (!w) throw new AppError(400, "Cüzdan bulunamadı");
+}
+
 const getDebts = async (req, res) => {
-  try {
-    const userId = getUserId(req);
-
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bulunamadı" });
-    }
-
-    const debts = await prisma.debt.findMany({
-      where: { userId: Number(userId) },
-      include: {
-        payments: true,
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    return res.json(debts);
-  } catch (err) {
-    console.error("getDebts error:", err);
-    return res
-      .status(500)
-      .json({ error: "Borçlar alınırken bir hata oluştu", message: err.message });
-  }
+  const debts = await prisma.debt.findMany({
+    where: { userId: getUserId(req) },
+    include,
+    orderBy: { createdAt: "desc" },
+  });
+  res.json(debts.map(serialize.debt));
 };
 
-// POST /api/debts  → kullanıcıya ait yeni borç oluştur
+const getDebt = async (req, res) => {
+  const debt = await findOwnedDebt(prisma, v.id(req.params.id), getUserId(req), {
+    include: { ...include, payments: { orderBy: [{ paidAt: "desc" }, { id: "desc" }] } },
+  });
+  res.json(serialize.debt(debt));
+};
+
 const createDebt = async (req, res) => {
-  try {
-    const userId = getUserId(req);
+  const userId = getUserId(req);
+  const b = req.body || {};
 
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bulunamadı (userId yok)" });
-    }
+  const type = v.oneOf(b.type, "Borç türü", TYPES);
+  const principal = round2(v.num(b.principal, "Anapara", { gt: 0, max: 1e12 }));
+  // interestRate AYLIK oran, kesir olarak: 0.03 = %3
+  const interestRate = v.num(b.interestRate, "Aylık faiz oranı", { min: 0, max: 1, optional: true }) ?? 0;
+  const termMonths =
+    type === "loan"
+      ? v.num(b.termMonths, "Vade (ay)", { integer: true, min: 1, max: 600 })
+      : v.num(b.termMonths, "Vade (ay)", { integer: true, min: 1, max: 600, optional: true }) ?? null;
+  const minPaymentRate =
+    type === "credit_card"
+      ? v.num(b.minPaymentRate, "Asgari ödeme oranı", { min: 0, max: 1, optional: true }) ?? null
+      : null;
+  const currentBalance = round2(v.num(b.currentBalance, "Kalan borç", { min: 0, max: 1e12, optional: true }) ?? principal);
+  const walletId = v.isEmpty(b.walletId) ? null : v.id(b.walletId, "Cüzdan");
 
-    console.log("createDebt body:", req.body);
+  if (walletId) await assertWallet(prisma, userId, walletId);
 
-    let {
-      name,
-      type,            // "loan" | "credit_card"
+  const debt = await prisma.debt.create({
+    data: {
+      userId,
+      name: v.str(b.name, "Borç adı", { max: 80 }),
+      type,
       principal,
       interestRate,
       termMonths,
       minPaymentRate,
-    } = req.body || {};
-
-    if (!name || !type || principal == null || interestRate == null) {
-      return res.status(400).json({ error: "Eksik alanlar var" });
-    }
-
-    const allowedTypes = ["loan", "credit_card"];
-    if (!allowedTypes.includes(type)) {
-      return res
-        .status(400)
-        .json({ error: `Geçersiz type. Sadece ${allowedTypes.join(", ")} geçerli.` });
-    }
-
-    principal = Number(principal);
-    interestRate = Number(interestRate);
-    if (termMonths != null) termMonths = Number(termMonths);
-    if (minPaymentRate != null) minPaymentRate = Number(minPaymentRate);
-
-    const debt = await prisma.debt.create({
-      data: {
-        name,
-        type,
-        principal,
-        interestRate,
-        termMonths: type === "loan" ? termMonths : null,
-        minPaymentRate: type === "credit_card" ? minPaymentRate : null,
-        currentBalance: principal,
-        userId: Number(userId),
-      },
-    });
-
-    return res.status(201).json(debt);
-  } catch (err) {
-    console.error("createDebt error:", err);
-    return res.status(500).json({
-      error: "Borç oluşturulurken bir hata oluştu",
-      message: err.message,
-      code: err.code,
-      meta: err.meta,
-    });
-  }
+      currentBalance,
+      walletId,
+    },
+    include,
+  });
+  res.status(201).json(serialize.debt(debt));
 };
 
-// POST /api/debts/:id/payments  → borca ödeme ekle
 const addDebtPayment = async (req, res) => {
-  try {
-    const userId = getUserId(req);
-    const { id } = req.params;
-    const { amount } = req.body || {};
+  const userId = getUserId(req);
+  const id = v.id(req.params.id);
+  const amount = round2(v.num(req.body?.amount, "Ödeme tutarı", { gt: 0, max: 1e12 }));
+  const bodyWalletId = v.isEmpty(req.body?.walletId) ? undefined : v.id(req.body.walletId, "Cüzdan");
 
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bulunamadı" });
-    }
+  const result = await prisma.$transaction(async (tx) => {
+    const debt = await findOwnedDebt(tx, id, userId);
+    const balance = round2(Number(debt.currentBalance));
+    if (balance <= 0) throw new AppError(409, "Bu borç zaten kapanmış");
 
-    if (!amount || Number(amount) <= 0) {
-      return res
-        .status(400)
-        .json({ error: "Geçerli bir ödeme tutarı gir" });
-    }
+    const walletId = bodyWalletId ?? debt.walletId;
+    if (bodyWalletId) await assertWallet(tx, userId, bodyWalletId);
 
-    const debt = await prisma.debt.findFirst({
-      where: { id: Number(id), userId: Number(userId) },
+    const calc = debtService.applyPayment({
+      type: debt.type,
+      balance,
+      monthlyRate: Number(debt.interestRate),
+      amount,
     });
+    if (calc.paid <= 0) throw new AppError(400, "Ödeme tutarı geçersiz");
 
-    if (!debt) {
-      return res.status(404).json({ error: "Borç bulunamadı" });
-    }
-
-    const numericAmount = Number(amount);
-
-    const payment = await prisma.debtPayment.create({
+    const payment = await tx.debtPayment.create({
       data: {
         debtId: debt.id,
-        amount: numericAmount,
+        amount: calc.paid,
+        interestPart: calc.interestPart,
+        principalPart: calc.principalPart,
       },
     });
 
-    const newBalance = Number(debt.currentBalance) - numericAmount;
-
-    await prisma.debt.update({
+    const updated = await tx.debt.update({
       where: { id: debt.id },
-      data: { currentBalance: newBalance < 0 ? 0 : newBalance },
+      data: { currentBalance: calc.newBalance },
+      include,
     });
 
-    return res.status(201).json({ payment, newBalance });
-  } catch (err) {
-    console.error("addDebtPayment error:", err);
-    return res.status(500).json({
-      error: "Ödeme eklenirken bir hata oluştu",
-      message: err.message,
-      code: err.code,
-      meta: err.meta,
-    });
-  }
+    // Ödeme, bağlı cüzdandan düşülür (atomik)
+    if (walletId) {
+      await tx.wallet.update({
+        where: { id: walletId },
+        data: { balance: { decrement: calc.paid } },
+      });
+    }
+
+    return { payment, debt: updated, requested: amount, applied: calc.paid };
+  });
+
+  res.status(201).json({
+    payment: serialize.payment(result.payment),
+    debt: serialize.debt(result.debt),
+    newBalance: Number(result.debt.currentBalance),
+    capped: result.applied < result.requested,
+  });
 };
 
-// POST /api/debts/:id/simulate  → borç simülasyonu
 const simulateDebt = async (req, res) => {
-  try {
-    const userId = getUserId(req);
-    const { id } = req.params;
-    const { monthlyPayment } = req.body || {};
+  const debt = await findOwnedDebt(prisma, v.id(req.params.id), getUserId(req), {
+    include: { payments: { select: { id: true } } },
+  });
+  const monthlyPayment = v.num(req.body?.monthlyPayment, "Aylık ödeme", { gt: 0, max: 1e12, optional: true });
+  const balance = Number(debt.currentBalance);
+  const rate = Number(debt.interestRate);
 
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bulunamadı" });
-    }
-
-    const debt = await prisma.debt.findFirst({
-      where: { id: Number(id), userId: Number(userId) },
-    });
-
-    if (!debt) {
-      return res.status(404).json({ error: "Borç bulunamadı" });
-    }
-
-    if (debt.type === "loan") {
-      const result = simulateLoan({
-        principal: Number(debt.currentBalance ?? debt.principal),
-        interestRate: Number(debt.interestRate),
-        termMonths: debt.termMonths || 12,
-      });
-
-      return res.json({
-        type: "loan",
-        ...result,
-      });
-    }
-
-    if (!monthlyPayment) {
-      return res
-        .status(400)
-        .json({ error: "monthlyPayment alanı gerekli" });
-    }
-
-    const result = simulateCreditCard({
-      balance: Number(debt.currentBalance ?? debt.principal),
-      monthlyInterestRate: Number(debt.interestRate),
-      monthlyPayment: Number(monthlyPayment),
-    });
-
+  if (debt.type === "loan") {
+    // Kalan vade = toplam vade - yapılmış ödeme sayısı (en az 1)
+    const remaining = Math.max(1, (debt.termMonths || 12) - debt.payments.length);
     return res.json({
-      type: "credit_card",
-      ...result,
-    });
-  } catch (err) {
-    console.error("simulateDebt error:", err);
-    return res.status(500).json({
-      error: "Borç simülasyonu yapılırken bir hata oluştu",
-      message: err.message,
-      code: err.code,
-      meta: err.meta,
+      type: "loan",
+      remainingTerm: remaining,
+      ...debtService.simulateLoan({
+        principal: balance,
+        interestRate: rate,
+        termMonths: remaining,
+        monthlyPayment,
+      }),
     });
   }
+
+  res.json({
+    type: "credit_card",
+    ...debtService.simulateCreditCard({
+      balance,
+      monthlyInterestRate: rate,
+      monthlyPayment,
+      minPaymentRate: debt.minPaymentRate !== null ? Number(debt.minPaymentRate) : undefined,
+    }),
+  });
 };
-// DELETE /api/debts/:id
+
 const deleteDebt = async (req, res) => {
-  try {
-    const userId = getUserId(req);
-    const { id } = req.params;
+  const userId = getUserId(req);
+  const id = v.id(req.params.id);
 
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bulunamadı" });
-    }
+  await prisma.$transaction(async (tx) => {
+    await findOwnedDebt(tx, id, userId); // sahiplik kontrolü
+    await tx.debtPayment.deleteMany({ where: { debtId: id } });
+    await tx.debt.delete({ where: { id } });
+  });
 
-    if (!id || isNaN(Number(id))) {
-      return res.status(400).json({ error: "Geçersiz borç ID'si" });
-    }
-
-    const debtId = Number(id);
-
-    // Bu borç gerçekten bu kullanıcıya mı ait?
-    const debt = await prisma.debt.findFirst({
-      where: { id: debtId, userId: Number(userId) },
-      include: {
-        payments: true,
-      },
-    });
-
-    if (!debt) {
-      return res.status(404).json({ error: "Borç bulunamadı veya bu borç size ait değil" });
-    }
-
-    // Önce bu borca bağlı ödemeleri sil
-    if (debt.payments && debt.payments.length > 0) {
-      await prisma.debtPayment.deleteMany({
-        where: { debtId: debtId },
-      });
-    }
-
-    // Sonra borcun kendisini sil
-    await prisma.debt.delete({
-      where: { id: debtId },
-    });
-
-    return res.json({ message: "Borç ve ödemeleri başarıyla silindi" });
-  } catch (err) {
-    console.error("deleteDebt error:", err);
-    console.error("Error details:", {
-      message: err.message,
-      code: err.code,
-      meta: err.meta,
-      stack: err.stack,
-    });
-    return res.status(500).json({
-      error: "Borç silinirken bir hata oluştu",
-      message: err.message,
-      code: err.code,
-      meta: err.meta,
-    });
-  }
+  res.json({ message: "Borç ve ödemeleri silindi" });
 };
 
-
-module.exports = {
-  getDebts,
-  createDebt,
-  addDebtPayment,
-  simulateDebt,
-  deleteDebt,
-};
+module.exports = { getDebts, getDebt, createDebt, addDebtPayment, simulateDebt, deleteDebt };

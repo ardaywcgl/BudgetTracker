@@ -1,7 +1,13 @@
 // src/prismaClient.js
+// Tüm uygulama için TEK PrismaClient instance'ı (hot-reload'da da tekrar oluşturulmaz).
 const { PrismaClient } = require("@prisma/client");
 
-// Singleton pattern: Tek bir PrismaClient instance'ı kullan
-const prisma = new PrismaClient();
+const globalForPrisma = globalThis;
+
+const prisma = globalForPrisma.__prisma || new PrismaClient();
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.__prisma = prisma;
+}
 
 module.exports = prisma;

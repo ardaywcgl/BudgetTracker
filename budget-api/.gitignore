@@ -3,3 +3,9 @@ node_modules
 .env
 
 /generated/prisma
+
+*.db-journal
+
+# Yerel SQLite veritabanları (migration + seed ile yeniden üretilir)
+prisma/*.db
+prisma/*.db.bak
