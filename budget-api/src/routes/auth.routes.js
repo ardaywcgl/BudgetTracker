@@ -1,8 +1,9 @@
 const express = require("express");
-const router = express.Router();
-const AuthController = require("../controllers/auth.controller");
+const { asyncHandler } = require("../utils/errors");
+const c = require("../controllers/auth.controller");
 
-router.post("/register", AuthController.register);
-router.post("/login", AuthController.login);
+const router = express.Router();
+router.post("/register", asyncHandler(c.register));
+router.post("/login", asyncHandler(c.login));
 
 module.exports = router;

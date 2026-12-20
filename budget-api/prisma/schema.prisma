@@ -12,8 +12,7 @@ model User {
   email    String   @unique
   password String
   records  Record[]
-  
-    wallets  Wallet[]
+  wallets  Wallet[]
   debts    Debt[]
 }
 
@@ -24,58 +23,69 @@ model Category {
 }
 
 model Record {
-  id         Int       @id @default(autoincrement())
+  id         Int      @id @default(autoincrement())
   amount     Float
-  type       String
+  type       String   // "income" | "expense"
   note       String?
   date       DateTime
-  category   Category   @relation(fields: [categoryId], references: [id])
   categoryId Int
-  user       User       @relation(fields: [userId], references: [id])
+  category   Category @relation(fields: [categoryId], references: [id])
   userId     Int
-   walletId    Int?
-  wallet      Wallet?   @relation(fields: [walletId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+  walletId   Int?
+  wallet     Wallet?  @relation(fields: [walletId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@index([walletId])
+  @@index([categoryId])
 }
+
 model Wallet {
-  id        Int      @id @default(autoincrement())
-  name      String   // "Nakit", "Ziraat Vadesiz", "İş Bankası Kredi Kartı" vs.
-  type      String   // "cash" | "bank_account" | "credit_card"
-  balance   Decimal  @default(0)
+  id      Int      @id @default(autoincrement())
+  name    String
+  type    String   // "cash" | "bank_account" | "credit_card"
+  balance Decimal  @default(0)
 
-  userId    Int
-  user      User     @relation(fields: [userId], references: [id])
+  userId  Int
+  user    User     @relation(fields: [userId], references: [id])
 
-  records   Record[]
-  Debts    Debt[]
+  records Record[]
+  debts   Debt[]
+
+  @@index([userId])
 }
+
 model Debt {
-  id              Int           @id @default(autoincrement())
-  userId          Int
-  user            User          @relation(fields: [userId], references: [id])
+  id             Int           @id @default(autoincrement())
+  userId         Int
+  user           User          @relation(fields: [userId], references: [id])
 
-  name            String        // "İş Bankası Kredi Kartı", "Ziraat İhtiyaç Kredisi"
-  type            String        // "credit_card" | "loan"
-  principal       Decimal       // başlangıç borcu (anapara)
-  interestRate    Decimal       // aylık faiz (0.03 = %3 gibi)
-  termMonths      Int?          // kredi için vade (kredi kartında null olabilir)
-  minPaymentRate  Decimal?      // k.kartı için asgari ödeme oranı (0.2 = %20 gibi)
-  currentBalance  Decimal       // kalan borç
- 
-  wallet Id Int?
-  wallet   Wallet? @relation(fields: [walletId], references: [id])
+  name           String
+  type           String        // "credit_card" | "loan"
+  principal      Decimal       // başlangıç borcu (anapara)
+  interestRate   Decimal       // AYLIK faiz, kesir (0.03 = %3)
+  termMonths     Int?          // kredi için vade (ay)
+  minPaymentRate Decimal?      // kredi kartı asgari ödeme oranı (0.2 = %20)
+  currentBalance Decimal       // kalan borç
 
+  walletId       Int?
+  wallet         Wallet?       @relation(fields: [walletId], references: [id], onDelete: SetNull)
 
- 
-  createdAt       DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+  payments       DebtPayment[]
 
-  payments        DebtPayment[]
+  @@index([userId])
 }
 
 model DebtPayment {
-  id        Int      @id @default(autoincrement())
-  debtId    Int
-  debt      Debt     @relation(fields: [debtId], references: [id])
+  id            Int      @id @default(autoincrement())
+  debtId        Int
+  debt          Debt     @relation(fields: [debtId], references: [id])
 
-  amount    Decimal
-  paidAt    DateTime @default(now())
+  amount        Decimal
+  interestPart  Decimal? // faiz payı (kredi); eski kayıtlarda null
+  principalPart Decimal? // anapara payı; eski kayıtlarda null
+  paidAt        DateTime @default(now())
+
+  @@index([debtId])
 }

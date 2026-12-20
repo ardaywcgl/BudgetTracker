@@ -1,188 +1,61 @@
 // src/controllers/wallet.controller.js
 const prisma = require("../prismaClient");
-const { getUserId } = require("../utils/helpers");
+const { AppError } = require("../utils/errors");
+const { getUserId, round2 } = require("../utils/helpers");
+const serialize = require("../utils/serializers");
+const v = require("../utils/validators");
 
-// GET /api/wallets
+const TYPES = ["cash", "bank_account", "credit_card"];
+
 const getWallets = async (req, res) => {
-  try {
-    const userId = getUserId(req);
-
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bilgisi bulunamadı" });
-    }
-
-    const wallets = await prisma.wallet.findMany({
-      where: { userId: Number(userId) },
-      orderBy: { id: "asc" },
-    });
-
-    return res.json(wallets);
-  } catch (err) {
-    console.error("getWallets error:", err);
-    return res.status(500).json({
-      error: "Cüzdanlar alınırken bir hata oluştu",
-      message: err.message,
-    });
-  }
+  const wallets = await prisma.wallet.findMany({
+    where: { userId: getUserId(req) },
+    orderBy: { id: "asc" },
+  });
+  res.json(wallets.map(serialize.wallet));
 };
 
-const ALLOWED_TYPES = ["cash", "bank_account", "credit_card"];
-
-function parseBalance(value, fallback = 0) {
-  if (value === undefined || value === null || value === "") return fallback;
-  const num = Number(value);
-  if (Number.isNaN(num)) return null;
-  return num;
-}
-
-// POST /api/wallets
 const createWallet = async (req, res) => {
-  try {
-    const userId = getUserId(req);
-
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bilgisi bulunamadı" });
-    }
-
-    const { name, type, balance } = req.body;
-
-    if (!name || !type) {
-      return res.status(400).json({ error: "name ve type zorunlu" });
-    }
-
-    if (!ALLOWED_TYPES.includes(type)) {
-      return res
-        .status(400)
-        .json({ error: `Geçersiz type. Sadece ${ALLOWED_TYPES.join(", ")} geçerli.` });
-    }
-
-    const parsedBalance = parseBalance(balance, 0);
-    if (parsedBalance === null) {
-      return res.status(400).json({ error: "balance sayısal olmalı" });
-    }
-
-    const wallet = await prisma.wallet.create({
-      data: {
-        name,
-        type,
-        balance: parsedBalance,
-        userId: Number(userId),
-      },
-    });
-
-    return res.status(201).json(wallet);
-  } catch (err) {
-    console.error("createWallet error:", err);
-    return res.status(500).json({
-      error: "Cüzdan oluşturulurken bir hata oluştu",
-      message: err.message,
-      code: err.code,
-      meta: err.meta,
-    });
-  }
+  const b = req.body || {};
+  const wallet = await prisma.wallet.create({
+    data: {
+      name: v.str(b.name, "Cüzdan adı", { max: 60 }),
+      type: v.oneOf(b.type, "Cüzdan türü", TYPES),
+      // Kredi kartı cüzdanı negatif bakiyeye sahip olabilir
+      balance: round2(v.num(b.balance, "Bakiye", { optional: true, min: -1e12, max: 1e12 }) ?? 0),
+      userId: getUserId(req),
+    },
+  });
+  res.status(201).json(serialize.wallet(wallet));
 };
 
-// PUT /api/wallets/:id
 const updateWallet = async (req, res) => {
-  try {
-    const userId = getUserId(req);
-    const { id } = req.params;
-    const { name, type, balance } = req.body || {};
+  const userId = getUserId(req);
+  const id = v.id(req.params.id);
+  const b = req.body || {};
 
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bulunamadı" });
-    }
+  const existing = await prisma.wallet.findFirst({ where: { id, userId } });
+  if (!existing) throw new AppError(404, "Cüzdan bulunamadı");
 
-    const walletId = Number(id);
+  const data = {};
+  if (b.name !== undefined) data.name = v.str(b.name, "Cüzdan adı", { max: 60 });
+  if (b.type !== undefined) data.type = v.oneOf(b.type, "Cüzdan türü", TYPES);
+  if (b.balance !== undefined) data.balance = round2(v.num(b.balance, "Bakiye", { min: -1e12, max: 1e12 }));
 
-    const wallet = await prisma.wallet.findFirst({
-      where: { id: walletId, userId: Number(userId) },
-    });
-
-    if (!wallet) {
-      return res.status(404).json({ error: "Cüzdan bulunamadı" });
-    }
-
-    let updateData = {};
-    if (name !== undefined) updateData.name = name;
-    if (type !== undefined) {
-      if (!ALLOWED_TYPES.includes(type)) {
-        return res
-          .status(400)
-          .json({ error: `Geçersiz type. Sadece ${ALLOWED_TYPES.join(", ")} geçerli.` });
-      }
-      updateData.type = type;
-    }
-    if (balance !== undefined) {
-      const parsedBalance = parseBalance(balance, wallet.balance);
-      if (parsedBalance === null) {
-        return res.status(400).json({ error: "balance sayısal olmalı" });
-      }
-      updateData.balance = parsedBalance;
-    }
-
-    const updated = await prisma.wallet.update({
-      where: { id: walletId },
-      data: updateData,
-    });
-
-    return res.json(updated);
-  } catch (err) {
-    console.error("updateWallet error:", err);
-    return res.status(500).json({
-      error: "Cüzdan güncellenirken bir hata oluştu",
-      message: err.message,
-      code: err.code,
-      meta: err.meta,
-    });
-  }
+  const wallet = await prisma.wallet.update({ where: { id }, data });
+  res.json(serialize.wallet(wallet));
 };
 
-// DELETE /api/wallets/:id
 const deleteWallet = async (req, res) => {
-  try {
-    const userId = getUserId(req);
-    const { id } = req.params;
+  const userId = getUserId(req);
+  const id = v.id(req.params.id);
 
-    if (!userId) {
-      return res.status(401).json({ error: "Kullanıcı bulunamadı" });
-    }
+  const existing = await prisma.wallet.findFirst({ where: { id, userId } });
+  if (!existing) throw new AppError(404, "Cüzdan bulunamadı");
 
-    const walletId = Number(id);
-
-    // Önce gerçekten sana ait bir cüzdan mı kontrol et
-    const wallet = await prisma.wallet.findFirst({
-      where: { id: walletId, userId: Number(userId) },
-    });
-
-    if (!wallet) {
-      return res.status(404).json({ error: "Cüzdan bulunamadı" });
-    }
-
-    // Bu cüzdana bağlı kayıtları sil (Record tablosunda walletId var)
-    await prisma.record.deleteMany({
-      where: { walletId: walletId },
-    });
-
-    // Son olarak cüzdanı sil
-    await prisma.wallet.delete({
-      where: { id: walletId },
-    });
-
-    return res.json({ message: "Cüzdan ve ona bağlı kayıtlar silindi" });
-  } catch (err) {
-    console.error("deleteWallet error:", err);
-    return res.status(500).json({
-      error: "Cüzdan silinirken bir hata oluştu",
-      message: err.message,
-      code: err.code,
-      meta: err.meta,
-    });
-  }
+  // Kayıt/borçlardaki walletId FK'sı SET NULL olduğu için silme güvenlidir.
+  await prisma.wallet.delete({ where: { id } });
+  res.json({ message: "Cüzdan silindi" });
 };
-module.exports = {
-  getWallets,
-  createWallet,
-  deleteWallet,
-  updateWallet,
-};
+
+module.exports = { getWallets, createWallet, updateWallet, deleteWallet };

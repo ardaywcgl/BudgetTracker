@@ -1,8 +1,13 @@
 const express = require("express");
-const router = express.Router();
-const CategoryController = require("../controllers/category.controller");
+const auth = require("../middleware/auth");
+const { asyncHandler } = require("../utils/errors");
+const c = require("../controllers/category.controller");
 
-router.get("/", CategoryController.getAll);
-router.post("/", CategoryController.create);
+const router = express.Router();
+router.use(auth);
+router.get("/", asyncHandler(c.getAll));
+router.post("/", asyncHandler(c.create));
+router.put("/:id", asyncHandler(c.update));
+router.delete("/:id", asyncHandler(c.remove));
 
 module.exports = router;

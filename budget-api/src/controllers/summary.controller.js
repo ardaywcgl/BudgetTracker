@@ -1,71 +1,69 @@
+// src/controllers/summary.controller.js
 const prisma = require("../prismaClient");
+const { getUserId, round2 } = require("../utils/helpers");
+const { monthRange } = require("../utils/date");
+const v = require("../utils/validators");
 
-module.exports = {
-  monthly: async (req, res) => {
-    try {
-      const userId = req.user?.userId;
-      if (!userId) {
-        return res
-          .status(401)
-          .json({ error: "Kullanıcı bulunamadı (token yok veya geçersiz)" });
-      }
+const monthly = async (req, res) => {
+  const userId = getUserId(req);
+  const now = new Date();
+  const year = v.num(req.query.year, "year", { integer: true, min: 1970, max: 2200, optional: true }) ?? now.getUTCFullYear();
+  const month = v.num(req.query.month, "month", { integer: true, min: 1, max: 12, optional: true }) ?? now.getUTCMonth() + 1;
 
-      const now = new Date();
-      const year = req.query.year ? Number(req.query.year) : now.getFullYear();
-      const month = req.query.month
-        ? Number(req.query.month)
-        : now.getMonth() + 1;
+  const where = { userId, date: monthRange(year, month) };
 
-      const start = new Date(year, month - 1, 1);
-      const end = new Date(year, month, 1);
+  const [groups, recordCount] = await Promise.all([
+    prisma.record.groupBy({ by: ["categoryId", "type"], where, _sum: { amount: true } }),
+    prisma.record.count({ where }),
+  ]);
 
-      const records = await prisma.record.findMany({
-        where: {
-          userId,
-          date: { gte: start, lt: end },
-        },
-        include: { category: true },
+  const categories = await prisma.category.findMany({
+    where: { id: { in: [...new Set(groups.map((g) => g.categoryId))] } },
+  });
+  const names = new Map(categories.map((c) => [c.id, c.name]));
+
+  let totalIncome = 0;
+  let totalExpense = 0;
+  const map = new Map();
+
+  for (const g of groups) {
+    const sum = g._sum.amount || 0;
+    if (!map.has(g.categoryId)) {
+      map.set(g.categoryId, {
+        categoryId: g.categoryId,
+        categoryName: names.get(g.categoryId) ?? "Bilinmiyor",
+        income: 0,
+        expense: 0,
       });
-
-      let totalIncome = 0;
-      let totalExpense = 0;
-
-      const byCategoryMap = new Map();
-
-      for (const r of records) {
-        if (r.type === "income") totalIncome += r.amount;
-        if (r.type === "expense") totalExpense += r.amount;
-
-        const key = r.categoryId;
-        if (!byCategoryMap.has(key)) {
-          byCategoryMap.set(key, {
-            categoryId: r.categoryId,
-            categoryName: r.category?.name ?? "Bilinmiyor",
-            income: 0,
-            expense: 0,
-          });
-        }
-        const item = byCategoryMap.get(key);
-        if (r.type === "income") item.income += r.amount;
-        if (r.type === "expense") item.expense += r.amount;
-      }
-
-      const byCategory = Array.from(byCategoryMap.values()).map((c) => ({
-        ...c,
-        net: c.income - c.expense,
-      }));
-
-      res.json({
-        year,
-        month,
-        totalIncome,
-        totalExpense,
-        balance: totalIncome - totalExpense,
-        byCategory,
-      });
-    } catch (error) {
-      console.error(error);
-      res.status(500).json({ error: "Özet alınamadı" });
     }
-  },
+    const item = map.get(g.categoryId);
+    if (g.type === "income") {
+      item.income += sum;
+      totalIncome += sum;
+    } else if (g.type === "expense") {
+      item.expense += sum;
+      totalExpense += sum;
+    }
+  }
+
+  const byCategory = [...map.values()]
+    .map((c) => ({
+      ...c,
+      income: round2(c.income),
+      expense: round2(c.expense),
+      net: round2(c.income - c.expense),
+    }))
+    .sort((a, b) => b.expense - a.expense);
+
+  res.json({
+    year,
+    month,
+    totalIncome: round2(totalIncome),
+    totalExpense: round2(totalExpense),
+    balance: round2(totalIncome - totalExpense),
+    recordCount,
+    byCategory,
+  });
 };
+
+module.exports = { monthly };
