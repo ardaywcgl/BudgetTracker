@@ -472,3 +472,14 @@ select.input,
 }
 .divider::before,
 .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+@media (max-width: 640px) {
+  .card { padding: var(--s-4); }
+  .card.flush .card-head { padding: var(--s-3) var(--s-4); }
+  .table th,
+  .table td { padding-left: var(--s-2); padding-right: var(--s-2); }
+  .table th:first-child,
+  .table td:first-child { padding-left: var(--s-4); }
+  .table th:last-child,
+  .table td:last-child { padding-right: var(--s-4); }
+}

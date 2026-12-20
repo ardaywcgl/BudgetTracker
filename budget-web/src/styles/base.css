@@ -86,3 +86,7 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* metin rengini koruyan, yalnızca üzerine gelince belirginleşen bağlantı */
+.link-quiet { color: inherit; }
+.link-quiet:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }

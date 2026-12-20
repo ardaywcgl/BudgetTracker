@@ -1,0 +1,116 @@
+/* ---------- grafik ---------- */
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; overflow: visible; }
+.chart-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 4; }
+.chart-baseline { stroke: var(--border-strong); stroke-width: 1; }
+.chart-axis { fill: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart-axis.is-selected { fill: var(--text); font-weight: 600; }
+.chart-bar-income { fill: var(--income); }
+.chart-bar-expense { fill: var(--expense); }
+.chart-hit { fill: transparent; transition: fill var(--dur) var(--ease); }
+.chart-hit.is-selected { fill: rgba(255, 255, 255, 0.035); }
+.chart-hit.is-active { fill: rgba(255, 255, 255, 0.06); }
+.chart-col { cursor: pointer; outline: none; }
+.chart-col:focus-visible .chart-hit { stroke: var(--focus); stroke-width: 1.5; }
+
+.chart-tooltip {
+  position: absolute;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+  z-index: 2;
+}
+.chart-tooltip strong { display: block; margin-bottom: var(--s-1); font-weight: 500; }
+.chart-tooltip dl { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.chart-tooltip dl > div { display: flex; justify-content: space-between; gap: var(--s-4); }
+.chart-tooltip dt { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+.chart-tooltip dd { margin: 0; font-variant-numeric: tabular-nums; }
+.chart-tooltip-net { margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--border); }
+.chart-tooltip-net dd { font-weight: 500; }
+
+.chart-legend { display: flex; gap: var(--s-4); font-size: var(--fs-xs); color: var(--text-2); }
+.chart-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.swatch-income { background: var(--income); }
+.swatch-expense { background: var(--expense); }
+
+/* ---------- genel bakış ---------- */
+.overview-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);
+  padding: 0;
+}
+.overview-hero > div { padding: var(--s-6); }
+.hero-balance { border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--s-2); }
+.hero-balance .amount-xl { margin-top: var(--s-1); }
+.hero-sub { font-size: var(--fs-sm); color: var(--text-2); }
+.hero-sub .amount { color: var(--text); }
+
+.hero-month { display: flex; flex-direction: column; gap: var(--s-4); }
+.hero-month-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-6); }
+.hero-stat { display: flex; flex-direction: column; gap: var(--s-1); }
+.hero-stat .amount-lg { font-size: var(--fs-xl); }
+.hero-stat .hero-prev { font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+}
+.dash-side { display: flex; flex-direction: column; gap: var(--s-4); }
+
+/* oran çubuklu satır listesi (cüzdan dağılımı, kategori giderleri) */
+.share-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-4); }
+.share-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.share-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-meta { color: var(--text-3); font-size: var(--fs-xs); }
+.share-track { height: 4px; margin-top: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.share-fill { height: 100%; border-radius: inherit; background: var(--text-2); }
+.share-pct { color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; margin-left: var(--s-2); }
+
+/* son işlemler */
+.tx-desc { display: flex; flex-direction: column; min-width: 0; }
+.tx-desc .tx-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.tx-desc .tx-sub { font-size: var(--fs-xs); color: var(--text-3); }
+.tx-date { color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.card-foot-link {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.card-foot-link:hover { color: var(--text); text-decoration: none; }
+
+.onboarding { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; }
+.onboarding p { color: var(--text-2); font-size: var(--fs-sm); margin-top: 2px; }
+
+.is-refreshing { opacity: 0.6; transition: opacity var(--dur) var(--ease); }
+
+@media (max-width: 1080px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .overview-hero { grid-template-columns: minmax(0, 1fr); }
+  .hero-balance { border-right: 0; border-bottom: 1px solid var(--border); }
+}
+@media (max-width: 560px) {
+  .overview-hero > div { padding: var(--s-5); }
+  .hero-month-stats { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+  .hero-stat { flex-direction: row; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+  .hero-stat .hero-prev { width: 100%; text-align: right; }
+}
+
+/* masaüstünde cüzdan ayrı sütunda, mobilde açıklamanın altında */
+.show-sm { display: none; }
+@media (max-width: 640px) {
+  .hide-sm { display: none; }
+  .show-sm { display: inline; }
+}
+.dash-side .empty { padding: var(--s-6) var(--s-2); }

@@ -28,3 +28,34 @@ export function errorMessage(err, fallback = "Bir hata oluştu. Lütfen tekrar d
   if (err?.code === "ECONNABORTED") return "İstek zaman aşımına uğradı.";
   return fallback;
 }
+
+// ---- dönem (ay) yardımcıları: "YYYY-MM" anahtarları ----
+const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const MONTHS_SHORT = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+
+export const parseMonth = (key) => key.split("-").map(Number); // [yıl, ay(1-12)]
+export const monthKey = (y, m) => `${y}-${String(m).padStart(2, "0")}`;
+export const monthLabel = (key) => {
+  const [y, m] = parseMonth(key);
+  return `${MONTHS[m - 1]} ${y}`;
+};
+export const monthShort = (key) => MONTHS_SHORT[parseMonth(key)[1] - 1];
+
+/** key'den geriye doğru n ay (eskiden yeniye) */
+export function lastMonths(key, n) {
+  const [y, m] = parseMonth(key);
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1));
+    return monthKey(d.getUTCFullYear(), d.getUTCMonth() + 1);
+  });
+}
+
+// Eksen etiketleri için kısa tutar: 48.500 → "48,5 B"
+const compactFmt = new Intl.NumberFormat("tr-TR", { notation: "compact", maximumFractionDigits: 1 });
+export const compactMoney = (n) => `₺${compactFmt.format(Number(n) || 0)}`;
+
+// Liste içi kısa tarih: "05 Ara"
+export const shortDate = (d) =>
+  new Date(d).toLocaleDateString("tr-TR", { timeZone: "UTC", day: "2-digit", month: "short" });
+
+export const share = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);

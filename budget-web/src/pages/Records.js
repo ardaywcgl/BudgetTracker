@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { getCategories } from "../api/category";
 import { createRecord, deleteRecord, getRecords, updateRecord } from "../api/record";
 import { getWallets } from "../api/wallet";
@@ -18,7 +19,13 @@ export default function Records() {
   const [wallets, setWallets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState(null); // null | {} (yeni) | record
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Genel Bakış'taki "İşlem ekle" butonu formu açık getirir
+  const [editing, setEditing] = useState(() => (location.state?.newRecord ? {} : null)); // null | {} (yeni) | record
+  useEffect(() => {
+    if (location.state?.newRecord) navigate(location.pathname, { replace: true, state: null });
+  }, [location, navigate]);
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
 
