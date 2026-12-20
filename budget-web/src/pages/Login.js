@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
+import { Wordmark } from "../components/AppShell";
+import { Button, Field, Input } from "../components/ui";
 import { errorMessage } from "../utils/format";
 
 export default function Login() {
@@ -27,23 +29,35 @@ export default function Login() {
 
   return (
     <div className="auth-page">
-      <form className="card auth-card form" onSubmit={submit}>
-        <h1>Giriş yap</h1>
-        {location.state?.registered && <div className="alert alert-ok">Kayıt tamamlandı, şimdi giriş yapabilirsiniz.</div>}
-        {error && <div className="alert alert-error" role="alert">{error}</div>}
-        <label>
-          Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="email" />
-        </label>
-        <label>
-          Şifre
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-        </label>
-        <button className="btn btn-primary" disabled={loading}>{loading ? "Giriş yapılıyor…" : "Giriş yap"}</button>
-        <p className="muted small">
+      <div className="auth-panel">
+        <Wordmark />
+        <h1>Hesabınıza giriş yapın</h1>
+        <p className="auth-lead">Gelir, gider ve borçlarınızı tek yerden takip edin.</p>
+
+        <form className="form" onSubmit={submit}>
+          {location.state?.registered && (
+            <div className="alert alert-ok" role="status">Hesabınız oluşturuldu. Şimdi giriş yapabilirsiniz.</div>
+          )}
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
+          <Field label="E-posta">
+            {(a) => (
+              <Input {...a} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="email" placeholder="ornek@eposta.com" />
+            )}
+          </Field>
+          <Field label="Şifre">
+            {(a) => (
+              <Input {...a} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+            )}
+          </Field>
+          <Button type="submit" variant="primary" block loading={loading}>
+            {loading ? "Giriş yapılıyor…" : "Giriş yap"}
+          </Button>
+        </form>
+
+        <p className="auth-foot">
           Hesabınız yok mu? <Link to="/register">Kayıt olun</Link>
         </p>
-      </form>
+      </div>
     </div>
   );
 }

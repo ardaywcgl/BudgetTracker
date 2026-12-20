@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import Navbar from "./components/Navbar";
+import AppShell from "./components/AppShell";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
@@ -12,8 +12,7 @@ import DebtDetails from "./pages/DebtDetails";
 function Protected({ children }) {
   return (
     <ProtectedRoute>
-      <Navbar />
-      <main className="container">{children}</main>
+      <AppShell>{children}</AppShell>
     </ProtectedRoute>
   );
 }
