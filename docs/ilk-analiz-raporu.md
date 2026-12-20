@@ -1,3 +1,5 @@
+> **Not:** Bu rapor projenin yeniden düzenlenmesinden önceki durumu anlatır ve tarihsel kayıt olarak tutulmaktadır. Burada listelenen sorunların büyük bölümü giderilmiştir; güncel mimari ve kurulum için kök dizindeki README.md dosyasına bakın.
+
 # Budget Tracker Projesi - Detaylı Analiz Raporu
 
 ## 📋 Genel Bakış
