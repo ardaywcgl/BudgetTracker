@@ -439,3 +439,6 @@ select.input,
 
 /* dokunmatikte satıra dokunarak düzenleme */
 .row-tappable { cursor: pointer; }
+
+.demo-login { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-5); }
+.demo-login p { text-align: center; }
