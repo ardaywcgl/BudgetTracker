@@ -21,7 +21,6 @@
 }
 .card-head h2 { font-size: var(--fs-md); }
 .card-head .muted { font-size: var(--fs-sm); }
-.card-actions { display: flex; gap: var(--s-2); margin-top: var(--s-4); }
 
 /* ---------- metrik ---------- */
 .metric { display: flex; flex-direction: column; gap: var(--s-2); }
@@ -108,9 +107,7 @@
 .input,
 .form input:not([type="radio"]):not([type="checkbox"]),
 .form select,
-.form textarea,
-.filters input,
-.filters select {
+.form textarea {
   width: 100%;
   min-width: 0;
   height: var(--control-h);
@@ -133,9 +130,7 @@ textarea.input,
 .input:focus,
 .form input:focus,
 .form select:focus,
-.form textarea:focus,
-.filters input:focus,
-.filters select:focus {
+.form textarea:focus {
   outline: none;
   border-color: var(--accent-text);
   background: var(--surface);
@@ -144,8 +139,7 @@ textarea.input,
 input[type="date"],
 input[type="month"] { color-scheme: dark; }
 select.input,
-.form select,
-.filters select {
+.form select {
   appearance: none;
   padding-right: var(--s-8);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -161,23 +155,6 @@ select.input,
   padding-top: var(--s-2);
 }
 .form .grid-2 { margin: 0; }
-.inline-field { flex-direction: row !important; align-items: center; gap: var(--s-2) !important; }
-.inline-field input { width: auto !important; }
-
-.filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: var(--s-3);
-  align-items: end;
-}
-.filters label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  color: var(--text-3);
-}
 
 /* segmentli seçim (gelir / gider) */
 .segmented {
@@ -242,36 +219,6 @@ select.input,
 .card:not(.flush) .table td:first-child { padding-left: 0; }
 .card:not(.flush) .table th:last-child,
 .card:not(.flush) .table td:last-child { padding-right: 0; }
-
-/* ---------- liste ---------- */
-.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.list > li { padding: var(--s-3) 0; border-bottom: 1px solid var(--border); }
-.list > li:first-child { padding-top: 0; }
-.list > li:last-child { border-bottom: 0; padding-bottom: 0; }
-
-/* ---------- ilerleme çubuğu ---------- */
-.progress {
-  height: 6px;
-  background: var(--surface-3);
-  border-radius: 99px;
-  overflow: hidden;
-  margin: var(--s-3) 0 var(--s-2);
-}
-.progress.thin { height: 4px; margin: var(--s-2) 0 0; }
-.progress-bar { height: 100%; background: var(--text-2); border-radius: inherit; }
-.progress-bar.bar-income { background: var(--income); }
-.progress-bar.bar-expense { background: var(--expense); }
-
-/* tanım listesi */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-4);
-  margin: var(--s-4) 0;
-}
-.stats dt { color: var(--text-3); font-size: var(--fs-xs); margin-bottom: 2px; }
-.stats dd { margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
-.debt-figures { display: flex; gap: var(--s-8); margin-top: var(--s-3); }
 
 /* ---------- geri bildirim ---------- */
 .alert {
@@ -483,3 +430,12 @@ select.input,
   .table th:last-child,
   .table td:last-child { padding-right: var(--s-4); }
 }
+
+@media (max-width: 640px) {
+  /* uzun notlar tabloyu genişletmesin */
+  .tx-desc .tx-title,
+  .tx-desc .tx-sub { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* dokunmatikte satıra dokunarak düzenleme */
+.row-tappable { cursor: pointer; }

@@ -107,10 +107,4 @@
   .hero-stat .hero-prev { width: 100%; text-align: right; }
 }
 
-/* masaüstünde cüzdan ayrı sütunda, mobilde açıklamanın altında */
-.show-sm { display: none; }
-@media (max-width: 640px) {
-  .hide-sm { display: none; }
-  .show-sm { display: inline; }
-}
 .dash-side .empty { padding: var(--s-6) var(--s-2); }

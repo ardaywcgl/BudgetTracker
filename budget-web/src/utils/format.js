@@ -59,3 +59,25 @@ export const shortDate = (d) =>
   new Date(d).toLocaleDateString("tr-TR", { timeZone: "UTC", day: "2-digit", month: "short" });
 
 export const share = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
+
+/** Borcun anaparaya göre ödenmiş yüzdesi (0-100) */
+export function debtProgress(debt) {
+  if (!debt.principal) return 0;
+  const paid = Math.max(0, debt.principal - debt.currentBalance);
+  return Math.min(100, Math.round((paid / debt.principal) * 100));
+}
+
+/** Bugünden n ay sonrası: "Eylül 2028" */
+export function monthsFromNow(n) {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + n);
+  return monthLabel(monthKey(d.getFullYear(), d.getMonth() + 1));
+}
+
+/** Ay sayısını okunur süreye çevirir: 27 → "2 yıl 3 ay" */
+export function durationLabel(months) {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y && `${y} yıl`, m && `${m} ay`].filter(Boolean).join(" ") || "0 ay";
+}

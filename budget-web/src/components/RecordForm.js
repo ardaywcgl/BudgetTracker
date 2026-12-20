@@ -1,8 +1,14 @@
 import { useState } from "react";
 import { createCategory } from "../api/category";
 import { errorMessage, toDateInput, todayInput } from "../utils/format";
+import { Button, Field, Input, Segmented, Select } from "./ui";
 
-export default function RecordForm({ initial, categories, wallets, onCategoryCreated, onSubmit, onCancel }) {
+const TYPE_OPTIONS = [
+  { value: "expense", label: "Gider", tone: "expense" },
+  { value: "income", label: "Gelir", tone: "income" },
+];
+
+export default function RecordForm({ initial, categories, wallets, onCategoryCreated, onSubmit, onCancel, onDelete }) {
   const [form, setForm] = useState({
     type: initial?.type || "expense",
     amount: initial?.amount ?? "",
@@ -11,28 +17,41 @@ export default function RecordForm({ initial, categories, wallets, onCategoryCre
     walletId: initial?.walletId ?? "",
     note: initial?.note || "",
   });
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [newCat, setNewCat] = useState(null); // null = kapalı, string = açık
+  const [addingCat, setAddingCat] = useState(false);
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k) => (e) => {
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+    if (errors[k]) setErrors((x) => ({ ...x, [k]: undefined }));
+  };
 
   const addCategory = async () => {
+    setAddingCat(true);
     try {
-      const cat = await createCategory(newCat);
+      const cat = await createCategory(newCat.trim());
       onCategoryCreated(cat);
       setForm((f) => ({ ...f, categoryId: cat.id }));
+      setErrors((x) => ({ ...x, categoryId: undefined }));
       setNewCat(null);
     } catch (err) {
-      setError(errorMessage(err));
+      setFormError(errorMessage(err));
+    } finally {
+      setAddingCat(false);
     }
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    setError("");
-    if (!(Number(form.amount) > 0)) return setError("Tutar 0'dan büyük olmalı");
-    if (!form.categoryId) return setError("Kategori seçin");
+    setFormError("");
+    const next = {};
+    if (!(Number(form.amount) > 0)) next.amount = "Tutar 0'dan büyük olmalı.";
+    if (!form.date) next.date = "Tarih seçin.";
+    if (!form.categoryId) next.categoryId = "Bir kategori seçin.";
+    setErrors(next);
+    if (Object.keys(next).length) return;
 
     setSaving(true);
     try {
@@ -45,78 +64,95 @@ export default function RecordForm({ initial, categories, wallets, onCategoryCre
         note: form.note.trim() || null,
       });
     } catch (err) {
-      setError(errorMessage(err));
+      setFormError(errorMessage(err));
       setSaving(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="form">
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+    <form onSubmit={submit} className="form" noValidate>
+      {formError && <div className="alert alert-error" role="alert">{formError}</div>}
 
-      <div className="segmented" role="radiogroup" aria-label="İşlem türü">
-        {[["expense", "Gider"], ["income", "Gelir"]].map(([v, label]) => (
-          <label key={v} className={form.type === v ? `on on-${v}` : ""}>
-            <input type="radio" name="type" value={v} checked={form.type === v} onChange={set("type")} />
-            {label}
-          </label>
-        ))}
-      </div>
+      <Segmented
+        name="type"
+        label="İşlem türü"
+        value={form.type}
+        onChange={(v) => setForm((f) => ({ ...f, type: v }))}
+        options={TYPE_OPTIONS}
+      />
 
       <div className="grid-2">
-        <label>
-          Tutar (₺)
-          <input type="number" step="0.01" min="0" value={form.amount} onChange={set("amount")} required autoFocus />
-        </label>
-        <label>
-          Tarih
-          <input type="date" value={form.date} onChange={set("date")} required />
-        </label>
+        <Field label="Tutar (₺)" error={errors.amount}>
+          {(a) => (
+            <Input {...a} numeric type="number" inputMode="decimal" step="0.01" min="0" value={form.amount} onChange={set("amount")} placeholder="0,00" />
+          )}
+        </Field>
+        <Field label="Tarih" error={errors.date}>
+          {(a) => <Input {...a} type="date" value={form.date} onChange={set("date")} />}
+        </Field>
       </div>
 
-      <label>
-        Kategori
-        <div className="row gap-sm">
-          <select value={form.categoryId} onChange={set("categoryId")} required>
-            <option value="">Seçin…</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <button type="button" className="btn btn-sm" onClick={() => setNewCat(newCat === null ? "" : null)}>
-            + Yeni
-          </button>
-        </div>
-      </label>
+      <Field label="Kategori" error={errors.categoryId}>
+        {(a) => (
+          <div className="row gap-sm">
+            <Select {...a} value={form.categoryId} onChange={set("categoryId")}>
+              <option value="">Seçin…</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+            <Button onClick={() => setNewCat(newCat === null ? "" : null)} aria-expanded={newCat !== null}>
+              Yeni
+            </Button>
+          </div>
+        )}
+      </Field>
       {newCat !== null && (
         <div className="row gap-sm">
-          <input placeholder="Yeni kategori adı" value={newCat} onChange={(e) => setNewCat(e.target.value)} />
-          <button type="button" className="btn btn-sm btn-primary" onClick={addCategory} disabled={!newCat.trim()}>
+          <Input
+            aria-label="Yeni kategori adı"
+            placeholder="Yeni kategori adı"
+            value={newCat}
+            maxLength={50}
+            onChange={(e) => setNewCat(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (newCat.trim()) addCategory();
+              }
+            }}
+          />
+          <Button variant="primary" onClick={addCategory} disabled={!newCat.trim()} loading={addingCat}>
             Ekle
-          </button>
+          </Button>
         </div>
       )}
 
-      <label>
-        Cüzdan <span className="muted small">(seçilirse bakiyeye yansır)</span>
-        <select value={form.walletId} onChange={set("walletId")}>
-          <option value="">Cüzdan yok</option>
-          {wallets.map((w) => (
-            <option key={w.id} value={w.id}>{w.name}</option>
-          ))}
-        </select>
-      </label>
+      <Field label="Cüzdan" hint="Seçilirse tutar cüzdan bakiyesine yansır.">
+        {(a) => (
+          <Select {...a} value={form.walletId} onChange={set("walletId")}>
+            <option value="">Cüzdan yok</option>
+            {wallets.map((w) => (
+              <option key={w.id} value={w.id}>{w.name}</option>
+            ))}
+          </Select>
+        )}
+      </Field>
 
-      <label>
-        Not
-        <input value={form.note} onChange={set("note")} maxLength={255} placeholder="İsteğe bağlı" />
-      </label>
+      <Field label="Not">
+        {(a) => <Input {...a} value={form.note} onChange={set("note")} maxLength={255} placeholder="İsteğe bağlı, örn. Migros haftalık alışveriş" />}
+      </Field>
 
       <div className="form-actions">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>Vazgeç</button>
-        <button type="submit" className="btn btn-primary" disabled={saving}>
-          {saving ? "Kaydediliyor…" : initial ? "Güncelle" : "Kaydet"}
-        </button>
+        {initial && onDelete && (
+          <Button variant="danger-outline" onClick={() => onDelete(initial)} disabled={saving} style={{ marginRight: "auto" }}>
+            Sil
+          </Button>
+        )}
+        <Button onClick={onCancel} disabled={saving}>Vazgeç</Button>
+        <Button type="submit" variant="primary" loading={saving}>
+          {initial ? "Değişiklikleri kaydet" : "İşlemi ekle"}
+        </Button>
       </div>
     </form>
   );
