@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    name: API testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: budget-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: budget-api/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Seed (boş veritabanında demo hesabı)
+        env:
+          DATABASE_URL: file:./ci.db
+        run: npx prisma migrate deploy && npm run seed
+
+  web:
+    name: Arayüz derlemesi
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: budget-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: budget-web/package-lock.json
+      - run: npm ci
+      - run: npm run build

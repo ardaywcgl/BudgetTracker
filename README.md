@@ -1,5 +1,7 @@
 # Budget Tracker
 
+[![CI](https://github.com/ardaywcgl/BudgetTracker/actions/workflows/ci.yml/badge.svg)](https://github.com/ardaywcgl/BudgetTracker/actions/workflows/ci.yml)
+
 Gelir ve giderleri, cüzdan bakiyelerini ve kredi/kart borçlarını tek yerden takip eden kişisel finans uygulaması. Borç ekranında farklı aylık ödeme tutarlarının kapanış süresine ve toplam faize etkisi simüle edilir.
 
 React ile yazılmış tek sayfalık bir arayüz (`budget-web`) ve Express + Prisma tabanlı bir REST API'den (`budget-api`) oluşur.
