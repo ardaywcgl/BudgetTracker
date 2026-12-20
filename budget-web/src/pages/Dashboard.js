@@ -4,17 +4,17 @@ import { getDebts } from "../api/debt";
 import { getRecords } from "../api/record";
 import { getMonthlySummary } from "../api/summary";
 import { getWallets } from "../api/wallet";
+import RecordTable from "../components/RecordTable";
 import CashFlowChart, { CashFlowLegend } from "../components/charts/CashFlowChart";
-import { debtProgress } from "../components/DebtCard";
 import { Amount, Button, Card, EmptyState, ErrorState, Icon, PageHeader, Select, Skeleton, SkeletonRows } from "../components/ui";
 import {
   currentMonthInput,
+  debtProgress,
   errorMessage,
   lastMonths,
   monthLabel,
   parseMonth,
   share,
-  shortDate,
   WALLET_TYPES,
 } from "../utils/format";
 
@@ -216,7 +216,7 @@ function Overview({ base, series, month, onSelectMonth, refreshing, seriesError,
                 İlk gelir veya giderinizi ekleyerek başlayın.
               </EmptyState>
             ) : (
-              <RecentTable records={recent} />
+              <RecordTable records={recent} />
             )}
           </Card>
         </div>
@@ -244,46 +244,6 @@ function HeroStat({ label, swatch, value, prev, tone = "neutral" }) {
           Geçen ay <Amount value={prev} />
         </span>
       )}
-    </div>
-  );
-}
-
-function RecentTable({ records }) {
-  return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Tarih</th>
-            <th>Açıklama</th>
-            <th className="hide-sm">Cüzdan</th>
-            <th className="num">Tutar</th>
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((r) => {
-            const income = r.type === "income";
-            return (
-              <tr key={r.id}>
-                <td className="tx-date">{shortDate(r.date)}</td>
-                <td>
-                  <div className="tx-desc">
-                    <span className="tx-title">{r.note || r.category?.name}</span>
-                    <span className="tx-sub">
-                      {r.note && r.category?.name}
-                      {r.wallet && <span className="show-sm">{r.note ? " · " : ""}{r.wallet.name}</span>}
-                    </span>
-                  </div>
-                </td>
-                <td className="muted hide-sm">{r.wallet?.name || "—"}</td>
-                <td className="num">
-                  <Amount value={r.amount} tone={income ? "income" : "expense"} signed />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
     </div>
   );
 }

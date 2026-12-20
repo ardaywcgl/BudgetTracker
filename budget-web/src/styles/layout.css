@@ -153,9 +153,8 @@
   .main { padding: var(--s-5) var(--s-4) var(--s-10); }
 }
 
-/* sayfa başlığı (.page-head: Faz 3'te kaldırılacak eski sınıf adı) */
-.page-header,
-.page-head {
+/* sayfa başlığı */
+.page-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -173,18 +172,8 @@
 .row.top { align-items: flex-start; }
 .gap-sm { gap: var(--s-2); }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
-.grid-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-4); }
-.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
-.metrics-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.align-start { align-items: start; }
 
-@media (max-width: 1080px) {
-  .grid-main { grid-template-columns: minmax(0, 1fr); }
-  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 640px) {
-  .grid-2,
-  .metrics,
-  .metrics-3 { grid-template-columns: minmax(0, 1fr); }
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
 }

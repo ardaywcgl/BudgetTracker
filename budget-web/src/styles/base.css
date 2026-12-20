@@ -90,3 +90,10 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* metin rengini koruyan, yalnızca üzerine gelince belirginleşen bağlantı */
 .link-quiet { color: inherit; }
 .link-quiet:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+
+/* dar ekranda gizle / yalnızca dar ekranda göster */
+.show-sm { display: none; }
+@media (max-width: 640px) {
+  .hide-sm { display: none; }
+  .show-sm { display: inline; }
+}

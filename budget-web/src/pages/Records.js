@@ -1,33 +1,85 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { getCategories } from "../api/category";
 import { createRecord, deleteRecord, getRecords, updateRecord } from "../api/record";
 import { getWallets } from "../api/wallet";
-import RecordCard from "../components/RecordCard";
 import RecordForm from "../components/RecordForm";
-import { ConfirmDialog, EmptyState, ErrorState, Loading, Modal } from "../components/ui";
+import RecordTable from "../components/RecordTable";
+import {
+  Amount,
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Icon,
+  Input,
+  Modal,
+  PageHeader,
+  Segmented,
+  Select,
+  SkeletonRows,
+} from "../components/ui";
 import { useToast } from "../context/ToastContext";
-import { currentMonthInput, errorMessage, formatDate, money } from "../utils/format";
+import { currentMonthInput, errorMessage, formatDate, lastMonths, money, monthLabel, parseMonth } from "../utils/format";
 
-const EMPTY_FILTERS = { month: currentMonthInput(), type: "", categoryId: "", walletId: "", q: "" };
+const ALL = "all";
+const PERIODS = lastMonths(currentMonthInput(), 24).reverse();
+const TYPE_FILTERS = [
+  { value: "", label: "Tümü" },
+  { value: "income", label: "Gelir" },
+  { value: "expense", label: "Gider" },
+];
+
+// Filtreler URL'de tutulur: paylaşılabilir ve geri tuşuyla uyumlu (/records?walletId=2&month=all)
+function useFilters() {
+  const [params, setParams] = useSearchParams();
+  const filters = {
+    month: params.get("month") || currentMonthInput(),
+    type: params.get("type") || "",
+    categoryId: params.get("categoryId") || "",
+    walletId: params.get("walletId") || "",
+    q: params.get("q") || "",
+  };
+  const setFilter = useCallback(
+    (key, value) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set(key, value);
+          else next.delete(key);
+          return next;
+        },
+        { replace: true }
+      ),
+    [setParams]
+  );
+  const reset = () => setParams({}, { replace: true });
+  const active = filters.type || filters.categoryId || filters.walletId || filters.q || filters.month !== currentMonthInput();
+  return { filters, setFilter, reset, active };
+}
 
 export default function Records() {
   const toast = useToast();
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [records, setRecords] = useState([]);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { filters, setFilter, reset, active } = useFilters();
+
+  const [records, setRecords] = useState(null);
   const [categories, setCategories] = useState([]);
   const [wallets, setWallets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [search, setSearch] = useState(filters.q);
+
   // Genel Bakış'taki "İşlem ekle" butonu formu açık getirir
-  const [editing, setEditing] = useState(() => (location.state?.newRecord ? {} : null)); // null | {} (yeni) | record
-  useEffect(() => {
-    if (location.state?.newRecord) navigate(location.pathname, { replace: true, state: null });
-  }, [location, navigate]);
+  const [editing, setEditing] = useState(() => (location.state?.newRecord ? {} : null)); // null | {} (yeni) | kayıt
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.newRecord) navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location, navigate]);
 
   useEffect(() => {
     Promise.all([getCategories(), getWallets()])
@@ -35,56 +87,62 @@ export default function Records() {
         setCategories(c);
         setWallets(w);
       })
-      .catch((err) => setError(errorMessage(err)));
+      .catch(() => {}); // liste hatası aşağıdaki ana yüklemede gösterilir
   }, []);
 
-  const loadRecords = useCallback(async () => {
+  // not araması: yazmayı bitirdikten 300 ms sonra URL'ye yazılır
+  useEffect(() => {
+    if (search === filters.q) return;
+    const t = setTimeout(() => setFilter("q", search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search, filters.q, setFilter]);
+
+  const { month, type, categoryId, walletId, q } = filters;
+  const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
       const params = {};
-      if (filters.month) {
-        const [y, m] = filters.month.split("-");
+      if (month !== ALL) {
+        const [y, m] = parseMonth(month);
         params.year = y;
-        params.month = Number(m);
+        params.month = m;
       }
-      if (filters.type) params.type = filters.type;
-      if (filters.categoryId) params.categoryId = filters.categoryId;
-      if (filters.walletId) params.walletId = filters.walletId;
-      if (filters.q.trim()) params.q = filters.q.trim();
+      if (type) params.type = type;
+      if (categoryId) params.categoryId = categoryId;
+      if (walletId) params.walletId = walletId;
+      if (q) params.q = q;
       setRecords(await getRecords(params));
     } catch (err) {
       setError(errorMessage(err, "İşlemler yüklenemedi."));
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [month, type, categoryId, walletId, q]);
 
   useEffect(() => {
-    const t = setTimeout(loadRecords, filters.q ? 300 : 0); // arama için debounce
-    return () => clearTimeout(t);
-  }, [loadRecords, filters.q]);
+    load();
+  }, [load]);
 
   const totals = useMemo(() => {
     let income = 0;
     let expense = 0;
-    for (const r of records) r.type === "income" ? (income += r.amount) : (expense += r.amount);
+    for (const r of records || []) r.type === "income" ? (income += r.amount) : (expense += r.amount);
     return { income, expense, net: income - expense };
   }, [records]);
 
-  const setFilter = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   const refreshWallets = () => getWallets().then(setWallets).catch(() => {});
 
   const handleSubmit = async (payload) => {
     if (editing?.id) {
       await updateRecord(editing.id, payload);
-      toast.success("İşlem güncellendi");
+      toast.success("İşlem güncellendi.");
     } else {
       await createRecord(payload);
-      toast.success("İşlem eklendi");
+      toast.success("İşlem eklendi.");
     }
     setEditing(null);
-    loadRecords();
+    load();
     refreshWallets();
   };
 
@@ -92,9 +150,10 @@ export default function Records() {
     setBusy(true);
     try {
       await deleteRecord(deleting.id);
-      toast.success("İşlem silindi");
+      toast.success("İşlem silindi.");
       setDeleting(null);
-      loadRecords();
+      load();
+      refreshWallets();
     } catch (err) {
       toast.error(errorMessage(err, "İşlem silinemedi."));
     } finally {
@@ -102,66 +161,104 @@ export default function Records() {
     }
   };
 
+  const clearAll = () => {
+    setSearch("");
+    reset();
+  };
+
+  const periodText = month === ALL ? "Tüm zamanlar" : monthLabel(month);
+  const count = records?.length ?? 0;
+
   return (
     <>
-      <div className="page-head">
-        <h1>İşlemler</h1>
-        <button className="btn btn-primary" onClick={() => setEditing({})}>+ İşlem ekle</button>
+      <PageHeader
+        title="İşlemler"
+        description={records ? `${periodText} · ${count} işlem` : periodText}
+        actions={
+          <Button variant="primary" onClick={() => setEditing({})}>
+            <Icon name="plus" size={14} />
+            İşlem ekle
+          </Button>
+        }
+      />
+
+      <div className="toolbar" role="search" aria-label="İşlem filtreleri">
+        <div className="toolbar-search">
+          <Icon name="search" size={14} className="toolbar-search-icon" />
+          <Input
+            type="search"
+            aria-label="Notlarda ara"
+            placeholder="Notlarda ara"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <Select aria-label="Dönem" value={month} onChange={(e) => setFilter("month", e.target.value === currentMonthInput() ? "" : e.target.value)}>
+          <option value={ALL}>Tüm zamanlar</option>
+          {PERIODS.map((k) => (
+            <option key={k} value={k}>{monthLabel(k)}</option>
+          ))}
+        </Select>
+        <Select aria-label="Kategori" value={categoryId} onChange={(e) => setFilter("categoryId", e.target.value)}>
+          <option value="">Tüm kategoriler</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </Select>
+        <Select aria-label="Cüzdan" value={walletId} onChange={(e) => setFilter("walletId", e.target.value)}>
+          <option value="">Tüm cüzdanlar</option>
+          {wallets.map((w) => (
+            <option key={w.id} value={w.id}>{w.name}</option>
+          ))}
+        </Select>
+        <div className="toolbar-type">
+          <Segmented name="type-filter" label="İşlem türü" value={type} onChange={(v) => setFilter("type", v)} options={TYPE_FILTERS} />
+        </div>
+        {active && (
+          <Button variant="ghost" onClick={clearAll}>
+            Filtreleri temizle
+          </Button>
+        )}
       </div>
 
-      <section className="card filters">
-        <label>Ay<input type="month" value={filters.month} onChange={setFilter("month")} /></label>
-        <label>Tür
-          <select value={filters.type} onChange={setFilter("type")}>
-            <option value="">Tümü</option>
-            <option value="income">Gelir</option>
-            <option value="expense">Gider</option>
-          </select>
-        </label>
-        <label>Kategori
-          <select value={filters.categoryId} onChange={setFilter("categoryId")}>
-            <option value="">Tümü</option>
-            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label>Cüzdan
-          <select value={filters.walletId} onChange={setFilter("walletId")}>
-            <option value="">Tümü</option>
-            {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
-        </label>
-        <label>Not ara<input value={filters.q} onChange={setFilter("q")} placeholder="Notta ara…" /></label>
-        <button className="btn btn-ghost" onClick={() => setFilters({ ...EMPTY_FILTERS, month: "" })}>Tüm zamanlar</button>
+      <section className={`card summary-strip${loading && records ? " is-refreshing" : ""}`} aria-label="Seçili işlemlerin özeti">
+        <div>
+          <span className="metric-label"><span className="swatch swatch-income" aria-hidden="true" /> Gelir</span>
+          <Amount value={totals.income} size="lg" />
+        </div>
+        <div>
+          <span className="metric-label"><span className="swatch swatch-expense" aria-hidden="true" /> Gider</span>
+          <Amount value={totals.expense} size="lg" />
+        </div>
+        <div>
+          <span className="metric-label">Net</span>
+          <Amount value={totals.net} tone="auto" size="lg" />
+        </div>
       </section>
 
-      <section className="metrics metrics-3">
-        <div className="card metric"><span className="muted small">Gelir</span><p className="amount-lg pos">{money(totals.income)}</p></div>
-        <div className="card metric"><span className="muted small">Gider</span><p className="amount-lg neg">{money(totals.expense)}</p></div>
-        <div className="card metric"><span className="muted small">Net ({records.length} işlem)</span><p className={`amount-lg ${totals.net < 0 ? "neg" : "pos"}`}>{money(totals.net)}</p></div>
-      </section>
+      {error && <ErrorState message={error} onRetry={load} />}
 
-      {error && <ErrorState message={error} onRetry={loadRecords} />}
-
-      <section className="card">
-        {loading ? (
-          <Loading />
-        ) : records.length === 0 ? (
-          <EmptyState title="Bu filtrelere uyan işlem yok">Filtreleri değiştirin veya yeni işlem ekleyin.</EmptyState>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr><th>Tarih</th><th>Kategori / Not</th><th>Cüzdan</th><th className="num">Tutar</th><th /></tr>
-              </thead>
-              <tbody>
-                {records.map((r) => (
-                  <RecordCard key={r.id} record={r} onEdit={setEditing} onDelete={setDeleting} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      {!error && (
+        <Card flush className={loading && records ? "is-refreshing" : undefined}>
+          {loading && !records ? (
+            <div style={{ padding: "0 var(--s-5)" }}>
+              <SkeletonRows rows={8} columns={["10%", "38%", "16%", "14%"]} label="İşlemler yükleniyor" />
+            </div>
+          ) : count === 0 ? (
+            active ? (
+              <EmptyState title="Bu filtrelere uyan işlem yok" action={<Button size="sm" onClick={clearAll}>Filtreleri temizle</Button>}>
+                Farklı bir dönem seçmeyi veya aramayı değiştirmeyi deneyin.
+              </EmptyState>
+            ) : (
+              <EmptyState title="Bu ay henüz işlem yok" action={<Button size="sm" variant="primary" onClick={() => setEditing({})}>İşlem ekle</Button>}>
+                Gelir ve giderlerinizi ekledikçe burada listelenir.
+              </EmptyState>
+            )
+          ) : (
+            <RecordTable records={records} onEdit={setEditing} onDelete={setDeleting} showYear={month === ALL} />
+          )}
+        </Card>
+      )}
 
       {editing && (
         <Modal title={editing.id ? "İşlemi düzenle" : "Yeni işlem"} onClose={() => setEditing(null)}>
@@ -172,14 +269,18 @@ export default function Records() {
             onCategoryCreated={(c) => setCategories((list) => [...list, c].sort((a, b) => a.name.localeCompare(b.name, "tr")))}
             onSubmit={handleSubmit}
             onCancel={() => setEditing(null)}
+            onDelete={(r) => {
+              setEditing(null);
+              setDeleting(r);
+            }}
           />
         </Modal>
       )}
 
       {deleting && (
         <ConfirmDialog
-          title="İşlemi sil"
-          message={`${formatDate(deleting.date)} tarihli ${money(deleting.amount)} tutarındaki işlem silinsin mi? Bağlı cüzdan bakiyesi geri alınır.`}
+          title="İşlem silinsin mi?"
+          message={`${formatDate(deleting.date)} tarihli ${money(deleting.amount)} tutarındaki işlem kalıcı olarak silinecek.${deleting.wallet ? ` ${deleting.wallet.name} bakiyesi buna göre düzeltilir.` : ""}`}
           busy={busy}
           onConfirm={handleDelete}
           onCancel={() => setDeleting(null)}

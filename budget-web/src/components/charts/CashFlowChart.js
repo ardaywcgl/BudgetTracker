@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { niceCeil } from "./scale";
+import useWidth from "./useWidth";
 import { compactMoney, money, monthLabel, monthShort } from "../../utils/format";
 
 /**
@@ -14,14 +16,6 @@ const BAR_MAX = 24;
 const R = 4;
 const TIP_W = 184;
 
-// Eksen üst sınırı: veriyi sıkıca saran 'yuvarlak' değer (56.440 → 60.000)
-const NICE = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
-function niceCeil(v) {
-  if (v <= 0) return 0;
-  const p = 10 ** Math.floor(Math.log10(v));
-  return NICE.find((n) => n * p >= v) * p;
-}
-
 // Uç kısmı yuvarlatılmış, tabanı düz çubuk. up=true → üst köşeler yuvarlak
 function barPath(x, y0, w, h, up) {
   if (h <= 0) return "";
@@ -35,17 +29,8 @@ function barPath(x, y0, w, h, up) {
 }
 
 export default function CashFlowChart({ data, selected, onSelect }) {
-  const wrapRef = useRef(null);
-  const [width, setWidth] = useState(640);
+  const [wrapRef, width] = useWidth();
   const [active, setActive] = useState(null); // hover/odak altındaki ay
-
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(280, Math.floor(e.contentRect.width))));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   const maxUp = niceCeil(Math.max(0, ...data.map((d) => d.income)));
   const maxDown = niceCeil(Math.max(0, ...data.map((d) => d.expense)));
